@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="vi" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tây Ninh: So Sánh 3 Phương Án Lịch Trình</title>
+    
+    <!-- Chosen Palette: Harmony Sand & Forest (bg-[#fdfbf7], accent-emerald-600, secondary-amber-500) -->
+    <!-- Application Structure Plan: 
+         1. Hero Section: Giới thiệu tổng quan chuyến đi 2N1Đ vào ngày 26-27/04.
+         2. Option Switcher: Bộ chuyển đổi (Toggle) giữa 3 Phương án linh hoạt để người dùng so sánh.
+         3. Dynamic Itinerary View: Timeline thay đổi nội dung dựa trên phương án được chọn. 
+         4. "Relaxed" Analysis: Phân tích tính khả thi và độ thư thả của từng phương án cho ngày về.
+         5. Budget Dashboard: Biểu đồ Chart.js phân tích chi tiết ngân sách 5.5M cho 2 người.
+         Why this structure: Giúp người dùng đưa ra quyết định dựa trên sở thích cá nhân (thích leo núi lúc nào, thích nghỉ dưỡng ra sao) trong cùng một giao diện duy nhất. -->
+    <!-- Visualization & Content Choices: 
+         - Trip Toggle -> UI Switch -> Thay đổi toàn bộ nội dung hành trình -> JS State.
+         - Itinerary -> Vertical Timeline -> Trình bày các mốc thời gian -> HTML/Tailwind.
+         - Budget -> Doughnut Chart -> Minh họa tỷ trọng chi phí -> Chart.js.
+         - NO SVG/Mermaid confirmed. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #fdfbf7;
+            color: #1e293b;
+        }
+        
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            margin: auto;
+            height: 320px;
+            max-height: 400px;
+        }
+
+        .option-active {
+            background-color: #059669; /* emerald-600 */
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+
+        .timeline-line::before {
+            content: '';
+            position: absolute;
+            left: 0.75rem;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: repeating-linear-gradient(to bottom, #10b981 0, #10b981 5px, transparent 5px, transparent 10px);
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .btn-option {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- Navigation -->
+    <nav class="sticky top-0 z-50 bg-[#fdfbf7]/80 backdrop-blur-md border-b border-orange-100 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 h-16 flex justify-between items-center">
+            <div class="text-xl font-bold text-emerald-800 flex items-center gap-2">
+                <span>🏔️</span> Tây Ninh 26/04 - 27/04
+            </div>
+            <div class="hidden md:flex gap-6 text-sm font-medium text-gray-600">
+                <a href="#compare" class="hover:text-emerald-600 transition-colors">Chọn phương án</a>
+                <a href="#budget" class="hover:text-emerald-600 transition-colors">Ngân sách</a>
+                <a href="#tips" class="hover:text-emerald-600 transition-colors">Kinh nghiệm</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero -->
+    <header class="pt-16 pb-12 px-4 text-center max-w-5xl mx-auto">
+        <span class="inline-block px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold mb-4 uppercase tracking-widest">Hành trình 2 ngày 1 đêm</span>
+        <h1 class="text-4xl md:text-5xl font-extrabold text-slate-900 mb-6 leading-tight">Thiết Kế Lịch Trình Tối ƯU</h1>
+        <p class="text-lg text-slate-600 mb-10 max-w-2xl mx-auto">So sánh 3 phương án di chuyển để đảm bảo ngày về (27/04) thư thả nhất, không cập rập kẹt xe.</p>
+        
+        <!-- Selection Switcher -->
+        <div id="compare" class="flex flex-col lg:flex-row justify-center items-center gap-3 bg-white p-2 rounded-2xl shadow-xl border border-orange-50 inline-flex mx-auto w-full max-w-4xl">
+            <button onclick="updatePlan(1)" id="btn-p1" class="btn-option flex-1 py-3 px-4 rounded-xl font-bold text-sm sm:text-base option-active">
+                PA 1: Núi Bà Chiều N1
+            </button>
+            <button onclick="updatePlan(3)" id="btn-p3" class="btn-option flex-1 py-3 px-4 rounded-xl font-bold text-sm sm:text-base text-slate-500 hover:bg-gray-50">
+                PA 3: Núi Bà Sáng N1
+            </button>
+            <button onclick="updatePlan(2)" id="btn-p2" class="btn-option flex-1 py-3 px-4 rounded-xl font-bold text-sm sm:text-base text-slate-500 hover:bg-gray-50">
+                PA 2: Núi Bà Chiều N2
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 pb-24 space-y-20">
+
+        <!-- Itinerary Section -->
+        <div class="grid lg:grid-cols-2 gap-12 items-start">
+            
+            <!-- Day 1 View -->
+            <section class="fade-in">
+                <div class="flex items-center gap-3 mb-8">
+                    <div class="w-10 h-10 bg-emerald-600 text-white rounded-lg flex items-center justify-center font-bold shadow-lg shadow-emerald-200">01</div>
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Ngày Thứ Nhất</h2>
+                        <p class="text-sm text-slate-500 font-medium">Thứ Sáu, 26/04</p>
+                    </div>
+                </div>
+                <div id="day1-content" class="timeline-line relative pl-8 space-y-8">
+                    <!-- Dynamic Content -->
+                </div>
+            </section>
+
+            <!-- Day 2 View -->
+            <section class="fade-in">
+                <div class="flex items-center gap-3 mb-8">
+                    <div class="w-10 h-10 bg-amber-500 text-white rounded-lg flex items-center justify-center font-bold shadow-lg shadow-amber-200">02</div>
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Ngày Thứ Hai</h2>
+                        <p class="text-sm text-slate-500 font-medium">Thứ Bảy, 27/04</p>
+                    </div>
+                </div>
+                <div id="day2-content" class="timeline-line relative pl-8 space-y-8">
+                    <!-- Dynamic Content -->
+                </div>
+            </section>
+        </div>
+
+        <!-- Analysis Box -->
+        <div class="bg-white p-6 rounded-3xl border border-emerald-100 shadow-sm flex flex-col md:flex-row gap-6 items-center">
+            <div class="bg-emerald-50 p-4 rounded-2xl">
+                <span class="text-3xl">🧘</span>
+            </div>
+            <div>
+                <h3 class="text-lg font-bold text-emerald-900 mb-1">Đánh giá độ "Thư Thả"</h3>
+                <p id="relaxed-tip" class="text-emerald-800/80 text-sm leading-relaxed">
+                    <!-- Dynamic Tip -->
+                </p>
+            </div>
+        </div>
+
+        <!-- Budget & Logistics -->
+        <div id="budget" class="grid lg:grid-cols-5 gap-8 items-center pt-10">
+            <div class="lg:col-span-2 space-y-6 text-center lg:text-left">
+                <h2 class="text-3xl font-extrabold text-slate-900">Chi Phí Ước Tính</h2>
+                <p class="text-slate-600">Ngân sách 5.500.000 đ cho 2 người (Melia 1.5M, Ăn uống 1M).</p>
+                <div class="chart-container">
+                    <canvas id="budgetChart"></canvas>
+                </div>
+            </div>
+            <div class="lg:col-span-3 bg-white p-8 rounded-3xl shadow-sm border border-slate-100">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <div class="p-4 bg-slate-50 rounded-2xl">
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Lưu trú</p>
+                        <p class="text-xl font-bold text-emerald-700">1.500.000 đ</p>
+                        <p class="text-xs text-slate-500 mt-1">Melia Vinpearl 5 sao</p>
+                    </div>
+                    <div class="p-4 bg-slate-50 rounded-2xl">
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Ăn uống</p>
+                        <p class="text-xl font-bold text-amber-600">1.000.000 đ</p>
+                        <p class="text-xs text-slate-500 mt-1">Sáng, trưa, tối (2 người)</p>
+                    </div>
+                    <div class="p-4 bg-slate-50 rounded-2xl">
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Vé Tham Quan</p>
+                        <p class="text-xl font-bold text-slate-800">1.900.000 đ</p>
+                        <p class="text-xs text-slate-500 mt-1">Cáp treo + Rừng Lò Gò</p>
+                    </div>
+                    <div class="p-4 bg-slate-50 rounded-2xl">
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Vận chuyển & Quà</p>
+                        <p class="text-xl font-bold text-slate-800">1.100.000 đ</p>
+                        <p class="text-xs text-slate-500 mt-1">Xăng, phí đường, đặc sản</p>
+                    </div>
+                </div>
+                <div class="mt-8 pt-6 border-t border-slate-100 flex justify-between items-center">
+                    <span class="text-slate-800 font-bold uppercase text-sm tracking-widest">Tổng ngân sách</span>
+                    <span class="text-3xl font-extrabold text-emerald-600">5.500.000 đ</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Specialties Tips -->
+        <section id="tips" class="space-y-8">
+            <h2 class="text-2xl font-bold text-slate-800 text-center">Bí Quyết Du Lịch Tây Ninh</h2>
+            <div class="grid md:grid-cols-3 gap-6">
+                <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <span class="text-2xl">☀️</span>
+                    <h4 class="font-bold text-slate-800 mt-4 mb-2">Tránh Nắng Tháng 4</h4>
+                    <p class="text-sm text-slate-600">Nắng Tây Ninh rất gắt. Nếu đi Núi Bà buổi sáng (PA 3), hãy có mặt tại ga cáp treo lúc 08:30 để tránh nắng đỉnh điểm 11h-14h.</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <span class="text-2xl">🥩</span>
+                    <h4 class="font-bold text-slate-800 mt-4 mb-2">Ẩm Thực Đặc Sản</h4>
+                    <p class="text-sm text-slate-600">Bò tơ Năm Sánh hoặc Nhật Trường là lựa chọn số 1. Đừng quên thử ốc xu núi Bà (nếu đang mùa) và bánh tráng phơi sương.</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <span class="text-2xl">🕒</span>
+                    <h4 class="font-bold text-slate-800 mt-4 mb-2">Giờ Về Thư Thả</h4>
+                    <p class="text-sm text-slate-600">Nên khởi hành về trước 16:30 từ thành phố hoặc 16:00 từ Lò Gò để về tới HCMC trước 19:30, tránh kẹt xe ngày cuối tuần.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="bg-slate-900 text-white py-12 px-4 text-center">
+        <p class="text-slate-400 text-sm">Thông tin lịch trình được cập nhật cho chuyến đi 26-27/04/2024</p>
+    </footer>
+
+    <script>
+        const plans = {
+            1: {
+                day1: [
+                    { time: '07:00', title: 'Khởi hành 26/04', desc: 'TP.HCM -> Tây Ninh. Ăn sáng bánh canh Trảng Bàng Quán Năm Dung.' },
+                    { time: '10:30', title: 'Tòa Thánh Tây Ninh', desc: 'Tham quan kiến trúc và dự lễ 12h trưa trang nghiêm.' },
+                    { time: '12:45', title: 'Ăn trưa đặc sản', desc: 'Bánh tráng phơi sương cuốn thịt luộc rau rừng tại Hòa Thành.' },
+                    { time: '14:30', title: 'Check-in Melia Vinpearl', desc: 'Nghỉ ngơi 5 sao, bơi lội thư giãn trước khi lên núi.' },
+                    { time: '16:30', title: 'Đỉnh Núi Bà Đen', desc: 'Đi cáp treo ngắm hoàng hôn và show đèn LED đỉnh núi buổi tối.' },
+                    { time: '19:30', title: 'Bữa tối Bò Tơ', desc: 'Thưởng thức bò tơ nướng tại quán Năm Sánh.' }
+                ],
+                day2: [
+                    { time: '08:00', title: 'Sáng thong thả', desc: 'Ăn sáng buffet Melia, tận hưởng không gian khách sạn.' },
+                    { time: '10:00', title: 'Vườn quốc gia Lò Gò', desc: 'Di chuyển đến sông Vàm Cỏ Đông, đi thuyền ngắm cảnh biên giới.' },
+                    { time: '12:30', title: 'Ăn trưa sinh thái', desc: 'Món dân dã (bánh xèo, cá sông) tại khu du lịch Lò Gò.' },
+                    { time: '15:30', title: 'Về lại TP.HCM', desc: 'Khởi hành sớm để ngày về thư thả, tránh kẹt xe cửa ngõ.' }
+                ],
+                tip: "Đây là phương án **CÂN BẰNG**. Bạn hoàn thành Tòa Thánh sớm và lên đỉnh núi lúc chiều mát, ngày 2 đi rừng rồi về rất hợp lý."
+            },
+            2: {
+                day1: [
+                    { time: '07:00', title: 'TP.HCM -> Lò Gò Xa Mát', desc: 'Di chuyển thẳng đến vườn quốc gia để bắt đầu hành trình xanh.' },
+                    { time: '10:00', title: 'Trải nghiệm rừng & Sông', desc: 'Đi thuyền, leo đài quan sát, check-in cột mốc biên giới.' },
+                    { time: '12:30', title: 'Ăn trưa tại vườn quốc gia', desc: 'Ẩm thực địa phương trong rừng xanh mát.' },
+                    { time: '16:00', title: 'Check-in Melia', desc: 'Nghỉ ngơi tại khách sạn cao nhất thành phố.' },
+                    { time: '19:30', title: 'Tối đặc sản', desc: 'Ăn bò tơ và dạo phố thành phố Tây Ninh.' }
+                ],
+                day2: [
+                    { time: '09:00', title: 'Nghỉ dưỡng Melia', desc: 'Ăn sáng muộn, tận hưởng hồ bơi và dịch vụ 5 sao.' },
+                    { time: '11:00', title: 'Tòa Thánh Tây Ninh', desc: 'Ghé thăm Tòa Thánh trước khi đi ăn trưa.' },
+                    { time: '13:30', title: 'Đỉnh Núi Bà Đen', desc: 'Lên đỉnh buổi chiều, không khí dịu và ít khách hơn buổi sáng.' },
+                    { time: '17:00', title: 'Mua quà & Trở về', desc: 'Ghé lò bánh tráng, mua muối tôm rồi về lại TP.HCM.' }
+                ],
+                tip: "Phương án **NGHỈ DƯỠNG**. Phù hợp nếu bạn muốn dành nhiều thời gian nhất để hưởng thụ khách sạn Melia vào sáng ngày về."
+            },
+            3: {
+                day1: [
+                    { time: '06:30', title: 'Khởi hành sớm', desc: 'Đi sớm để tránh nắng đỉnh núi. Ăn sáng nhanh trên đường di chuyển.' },
+                    { time: '09:00', title: 'Núi Bà Đen (Sáng)', desc: 'Lên đỉnh sớm, không khí trong lành và nắng chưa gắt. Tham quan Tượng Phật Bà.' },
+                    { time: '12:00', title: 'Ăn trưa chân núi', desc: 'Thưởng thức các món đặc sản khu vực chân núi.' },
+                    { time: '14:00', title: 'Tòa Thánh Tây Ninh', desc: 'Tham quan buổi chiều vắng khách hơn, thoải mái chụp ảnh kiến trúc.' },
+                    { time: '16:00', title: 'Check-in Melia', desc: 'Về khách sạn tắm rửa, nghỉ ngơi sau buổi sáng vận động.' },
+                    { time: '19:00', title: 'Tiệc Bò Tơ', desc: 'Bữa tối thịnh soạn với đặc sản bò tơ trứ danh.' }
+                ],
+                day2: [
+                    { time: '07:30', title: 'Ăn sáng Melia', desc: 'Buffet sáng tiêu chuẩn 5 sao trước khi đi rừng.' },
+                    { time: '09:30', title: 'Lò Gò Xa Mát', desc: 'Dành buổi sáng cho thiên nhiên, đi thuyền sông Vàm Cỏ.' },
+                    { time: '12:00', title: 'Ăn trưa & Nghỉ ngơi', desc: 'Dùng bữa trưa sinh thái rồi thong thả di chuyển về lại thành phố.' },
+                    { time: '15:00', title: 'Mua sắm & Trở về', desc: 'Dừng chân mua bánh tráng, muối tôm. Về tới HCMC tầm 18:00 cực kỳ thư thả.' }
+                ],
+                tip: "Phương án **THƯ THẢ NGÀY VỀ NHẤT**. Vì đã đi Núi Bà và Tòa Thánh ngày đầu, ngày 2 bạn chỉ cần đi rừng rồi về thẳng, không lo kẹt xe muộn."
+            }
+        };
+
+        function renderTimeline(planId) {
+            const d1 = document.getElementById('day1-content');
+            const d2 = document.getElementById('day2-content');
+            const tip = document.getElementById('relaxed-tip');
+            
+            d1.innerHTML = plans[planId].day1.map(item => `
+                <div class="relative">
+                    <div class="absolute -left-[2.15rem] top-1 w-3 h-3 rounded-full bg-emerald-600 border-2 border-white shadow-sm"></div>
+                    <p class="text-xs font-bold text-emerald-600">${item.time}</p>
+                    <h4 class="font-bold text-slate-800">${item.title}</h4>
+                    <p class="text-sm text-slate-500 mt-1">${item.desc}</p>
+                </div>
+            `).join('');
+
+            d2.innerHTML = plans[planId].day2.map(item => `
+                <div class="relative">
+                    <div class="absolute -left-[2.15rem] top-1 w-3 h-3 rounded-full bg-amber-500 border-2 border-white shadow-sm"></div>
+                    <p class="text-xs font-bold text-amber-500">${item.time}</p>
+                    <h4 class="font-bold text-slate-800">${item.title}</h4>
+                    <p class="text-sm text-slate-500 mt-1">${item.desc}</p>
+                </div>
+            `).join('');
+
+            tip.innerHTML = plans[planId].tip;
+        }
+
+        function updatePlan(id) {
+            // Update buttons
+            ['btn-p1', 'btn-p2', 'btn-p3'].forEach(btnId => {
+                document.getElementById(btnId).className = 'btn-option flex-1 py-3 px-4 rounded-xl font-bold text-sm sm:text-base text-slate-500 hover:bg-gray-50';
+            });
+            document.getElementById(`btn-p${id}`).className = 'btn-option flex-1 py-3 px-4 rounded-xl font-bold text-sm sm:text-base option-active';
+            
+            // Animation
+            document.getElementById('day1-content').classList.remove('fade-in');
+            document.getElementById('day2-content').classList.remove('fade-in');
+            void document.getElementById('day1-content').offsetWidth;
+            document.getElementById('day1-content').classList.add('fade-in');
+            document.getElementById('day2-content').classList.add('fade-in');
+
+            renderTimeline(id);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderTimeline(1);
+            const ctx = document.getElementById('budgetChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Melia 5*', 'Ăn uống', 'Núi Bà Đen', 'Lò Gò', 'Khác'],
+                    datasets: [{
+                        data: [1500000, 1000000, 1200000, 700000, 1100000],
+                        backgroundColor: ['#10b981', '#f59e0b', '#3b82f6', '#ec4899', '#94a3b8'],
+                        borderWidth: 4,
+                        borderColor: '#fdfbf7'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11, family: 'Plus Jakarta Sans' } } },
+                        tooltip: { 
+                            callbacks: {
+                                label: (c) => ` ${c.label}: ${new Intl.NumberFormat('vi-VN').format(c.raw)} đ`
+                            }
+                        }
+                    },
+                    cutout: '70%'
+                }
+            });
+        });
+    </script>
+</body>
+</html><!DOCTYPE html>
+<html lang="vi" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tây Ninh: So Sánh 3 Phương Án Lịch Trình</title>
+    
+    <!-- Chosen Palette: Harmony Sand & Forest (bg-[#fdfbf7], accent-emerald-600, secondary-amber-500) -->
+    <!-- Application Structure Plan: 
+         1. Hero Section: Giới thiệu tổng quan chuyến đi 2N1Đ vào ngày 26-27/04.
+         2. Option Switcher: Bộ chuyển đổi (Toggle) giữa 3 Phương án linh hoạt để người dùng so sánh.
+         3. Dynamic Itinerary View: Timeline thay đổi nội dung dựa trên phương án được chọn. 
+         4. "Relaxed" Analysis: Phân tích tính khả thi và độ thư thả của từng phương án cho ngày về.
+         5. Budget Dashboard: Biểu đồ Chart.js phân tích chi tiết ngân sách 5.5M cho 2 người.
+         Why this structure: Giúp người dùng đưa ra quyết định dựa trên sở thích cá nhân (thích leo núi lúc nào, thích nghỉ dưỡng ra sao) trong cùng một giao diện duy nhất. -->
+    <!-- Visualization & Content Choices: 
+         - Trip Toggle -> UI Switch -> Thay đổi toàn bộ nội dung hành trình -> JS State.
+         - Itinerary -> Vertical Timeline -> Trình bày các mốc thời gian -> HTML/Tailwind.
+         - Budget -> Doughnut Chart -> Minh họa tỷ trọng chi phí -> Chart.js.
+         - NO SVG/Mermaid confirmed. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #fdfbf7;
+            color: #1e293b;
+        }
+        
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            margin: auto;
+            height: 320px;
+            max-height: 400px;
+        }
+
+        .option-active {
+            background-color: #059669; /* emerald-600 */
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+
+        .timeline-line::before {
+            content: '';
+            position: absolute;
+            left: 0.75rem;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: repeating-linear-gradient(to bottom, #10b981 0, #10b981 5px, transparent 5px, transparent 10px);
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .btn-option {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- Navigation -->
+    <nav class="sticky top-0 z-50 bg-[#fdfbf7]/80 backdrop-blur-md border-b border-orange-100 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 h-16 flex justify-between items-center">
+            <div class="text-xl font-bold text-emerald-800 flex items-center gap-2">
+                <span>🏔️</span> Tây Ninh 26/04 - 27/04
+            </div>
+            <div class="hidden md:flex gap-6 text-sm font-medium text-gray-600">
+                <a href="#compare" class="hover:text-emerald-600 transition-colors">Chọn phương án</a>
+                <a href="#budget" class="hover:text-emerald-600 transition-colors">Ngân sách</a>
+                <a href="#tips" class="hover:text-emerald-600 transition-colors">Kinh nghiệm</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero -->
+    <header class="pt-16 pb-12 px-4 text-center max-w-5xl mx-auto">
+        <span class="inline-block px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold mb-4 uppercase tracking-widest">Hành trình 2 ngày 1 đêm</span>
+        <h1 class="text-4xl md:text-5xl font-extrabold text-slate-900 mb-6 leading-tight">Thiết Kế Lịch Trình Tối ƯU</h1>
+        <p class="text-lg text-slate-600 mb-10 max-w-2xl mx-auto">So sánh 3 phương án di chuyển để đảm bảo ngày về (27/04) thư thả nhất, không cập rập kẹt xe.</p>
+        
+        <!-- Selection Switcher -->
+        <div id="compare" class="flex flex-col lg:flex-row justify-center items-center gap-3 bg-white p-2 rounded-2xl shadow-xl border border-orange-50 inline-flex mx-auto w-full max-w-4xl">
+            <button onclick="updatePlan(1)" id="btn-p1" class="btn-option flex-1 py-3 px-4 rounded-xl font-bold text-sm sm:text-base option-active">
+                PA 1: Núi Bà Chiều N1
+            </button>
+            <button onclick="updatePlan(3)" id="btn-p3" class="btn-option flex-1 py-3 px-4 rounded-xl font-bold text-sm sm:text-base text-slate-500 hover:bg-gray-50">
+                PA 3: Núi Bà Sáng N1
+            </button>
+            <button onclick="updatePlan(2)" id="btn-p2" class="btn-option flex-1 py-3 px-4 rounded-xl font-bold text-sm sm:text-base text-slate-500 hover:bg-gray-50">
+                PA 2: Núi Bà Chiều N2
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 pb-24 space-y-20">
+
+        <!-- Itinerary Section -->
+        <div class="grid lg:grid-cols-2 gap-12 items-start">
+            
+            <!-- Day 1 View -->
+            <section class="fade-in">
+                <div class="flex items-center gap-3 mb-8">
+                    <div class="w-10 h-10 bg-emerald-600 text-white rounded-lg flex items-center justify-center font-bold shadow-lg shadow-emerald-200">01</div>
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Ngày Thứ Nhất</h2>
+                        <p class="text-sm text-slate-500 font-medium">Thứ Sáu, 26/04</p>
+                    </div>
+                </div>
+                <div id="day1-content" class="timeline-line relative pl-8 space-y-8">
+                    <!-- Dynamic Content -->
+                </div>
+            </section>
+
+            <!-- Day 2 View -->
+            <section class="fade-in">
+                <div class="flex items-center gap-3 mb-8">
+                    <div class="w-10 h-10 bg-amber-500 text-white rounded-lg flex items-center justify-center font-bold shadow-lg shadow-amber-200">02</div>
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Ngày Thứ Hai</h2>
+                        <p class="text-sm text-slate-500 font-medium">Thứ Bảy, 27/04</p>
+                    </div>
+                </div>
+                <div id="day2-content" class="timeline-line relative pl-8 space-y-8">
+                    <!-- Dynamic Content -->
+                </div>
+            </section>
+        </div>
+
+        <!-- Analysis Box -->
+        <div class="bg-white p-6 rounded-3xl border border-emerald-100 shadow-sm flex flex-col md:flex-row gap-6 items-center">
+            <div class="bg-emerald-50 p-4 rounded-2xl">
+                <span class="text-3xl">🧘</span>
+            </div>
+            <div>
+                <h3 class="text-lg font-bold text-emerald-900 mb-1">Đánh giá độ "Thư Thả"</h3>
+                <p id="relaxed-tip" class="text-emerald-800/80 text-sm leading-relaxed">
+                    <!-- Dynamic Tip -->
+                </p>
+            </div>
+        </div>
+
+        <!-- Budget & Logistics -->
+        <div id="budget" class="grid lg:grid-cols-5 gap-8 items-center pt-10">
+            <div class="lg:col-span-2 space-y-6 text-center lg:text-left">
+                <h2 class="text-3xl font-extrabold text-slate-900">Chi Phí Ước Tính</h2>
+                <p class="text-slate-600">Ngân sách 5.500.000 đ cho 2 người (Melia 1.5M, Ăn uống 1M).</p>
+                <div class="chart-container">
+                    <canvas id="budgetChart"></canvas>
+                </div>
+            </div>
+            <div class="lg:col-span-3 bg-white p-8 rounded-3xl shadow-sm border border-slate-100">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <div class="p-4 bg-slate-50 rounded-2xl">
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Lưu trú</p>
+                        <p class="text-xl font-bold text-emerald-700">1.500.000 đ</p>
+                        <p class="text-xs text-slate-500 mt-1">Melia Vinpearl 5 sao</p>
+                    </div>
+                    <div class="p-4 bg-slate-50 rounded-2xl">
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Ăn uống</p>
+                        <p class="text-xl font-bold text-amber-600">1.000.000 đ</p>
+                        <p class="text-xs text-slate-500 mt-1">Sáng, trưa, tối (2 người)</p>
+                    </div>
+                    <div class="p-4 bg-slate-50 rounded-2xl">
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Vé Tham Quan</p>
+                        <p class="text-xl font-bold text-slate-800">1.900.000 đ</p>
+                        <p class="text-xs text-slate-500 mt-1">Cáp treo + Rừng Lò Gò</p>
+                    </div>
+                    <div class="p-4 bg-slate-50 rounded-2xl">
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Vận chuyển & Quà</p>
+                        <p class="text-xl font-bold text-slate-800">1.100.000 đ</p>
+                        <p class="text-xs text-slate-500 mt-1">Xăng, phí đường, đặc sản</p>
+                    </div>
+                </div>
+                <div class="mt-8 pt-6 border-t border-slate-100 flex justify-between items-center">
+                    <span class="text-slate-800 font-bold uppercase text-sm tracking-widest">Tổng ngân sách</span>
+                    <span class="text-3xl font-extrabold text-emerald-600">5.500.000 đ</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Specialties Tips -->
+        <section id="tips" class="space-y-8">
+            <h2 class="text-2xl font-bold text-slate-800 text-center">Bí Quyết Du Lịch Tây Ninh</h2>
+            <div class="grid md:grid-cols-3 gap-6">
+                <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <span class="text-2xl">☀️</span>
+                    <h4 class="font-bold text-slate-800 mt-4 mb-2">Tránh Nắng Tháng 4</h4>
+                    <p class="text-sm text-slate-600">Nắng Tây Ninh rất gắt. Nếu đi Núi Bà buổi sáng (PA 3), hãy có mặt tại ga cáp treo lúc 08:30 để tránh nắng đỉnh điểm 11h-14h.</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <span class="text-2xl">🥩</span>
+                    <h4 class="font-bold text-slate-800 mt-4 mb-2">Ẩm Thực Đặc Sản</h4>
+                    <p class="text-sm text-slate-600">Bò tơ Năm Sánh hoặc Nhật Trường là lựa chọn số 1. Đừng quên thử ốc xu núi Bà (nếu đang mùa) và bánh tráng phơi sương.</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <span class="text-2xl">🕒</span>
+                    <h4 class="font-bold text-slate-800 mt-4 mb-2">Giờ Về Thư Thả</h4>
+                    <p class="text-sm text-slate-600">Nên khởi hành về trước 16:30 từ thành phố hoặc 16:00 từ Lò Gò để về tới HCMC trước 19:30, tránh kẹt xe ngày cuối tuần.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="bg-slate-900 text-white py-12 px-4 text-center">
+        <p class="text-slate-400 text-sm">Thông tin lịch trình được cập nhật cho chuyến đi 26-27/04/2024</p>
+    </footer>
+
+    <script>
+        const plans = {
+            1: {
+                day1: [
+                    { time: '07:00', title: 'Khởi hành 26/04', desc: 'TP.HCM -> Tây Ninh. Ăn sáng bánh canh Trảng Bàng Quán Năm Dung.' },
+                    { time: '10:30', title: 'Tòa Thánh Tây Ninh', desc: 'Tham quan kiến trúc và dự lễ 12h trưa trang nghiêm.' },
+                    { time: '12:45', title: 'Ăn trưa đặc sản', desc: 'Bánh tráng phơi sương cuốn thịt luộc rau rừng tại Hòa Thành.' },
+                    { time: '14:30', title: 'Check-in Melia Vinpearl', desc: 'Nghỉ ngơi 5 sao, bơi lội thư giãn trước khi lên núi.' },
+                    { time: '16:30', title: 'Đỉnh Núi Bà Đen', desc: 'Đi cáp treo ngắm hoàng hôn và show đèn LED đỉnh núi buổi tối.' },
+                    { time: '19:30', title: 'Bữa tối Bò Tơ', desc: 'Thưởng thức bò tơ nướng tại quán Năm Sánh.' }
+                ],
+                day2: [
+                    { time: '08:00', title: 'Sáng thong thả', desc: 'Ăn sáng buffet Melia, tận hưởng không gian khách sạn.' },
+                    { time: '10:00', title: 'Vườn quốc gia Lò Gò', desc: 'Di chuyển đến sông Vàm Cỏ Đông, đi thuyền ngắm cảnh biên giới.' },
+                    { time: '12:30', title: 'Ăn trưa sinh thái', desc: 'Món dân dã (bánh xèo, cá sông) tại khu du lịch Lò Gò.' },
+                    { time: '15:30', title: 'Về lại TP.HCM', desc: 'Khởi hành sớm để ngày về thư thả, tránh kẹt xe cửa ngõ.' }
+                ],
+                tip: "Đây là phương án **CÂN BẰNG**. Bạn hoàn thành Tòa Thánh sớm và lên đỉnh núi lúc chiều mát, ngày 2 đi rừng rồi về rất hợp lý."
+            },
+            2: {
+                day1: [
+                    { time: '07:00', title: 'TP.HCM -> Lò Gò Xa Mát', desc: 'Di chuyển thẳng đến vườn quốc gia để bắt đầu hành trình xanh.' },
+                    { time: '10:00', title: 'Trải nghiệm rừng & Sông', desc: 'Đi thuyền, leo đài quan sát, check-in cột mốc biên giới.' },
+                    { time: '12:30', title: 'Ăn trưa tại vườn quốc gia', desc: 'Ẩm thực địa phương trong rừng xanh mát.' },
+                    { time: '16:00', title: 'Check-in Melia', desc: 'Nghỉ ngơi tại khách sạn cao nhất thành phố.' },
+                    { time: '19:30', title: 'Tối đặc sản', desc: 'Ăn bò tơ và dạo phố thành phố Tây Ninh.' }
+                ],
+                day2: [
+                    { time: '09:00', title: 'Nghỉ dưỡng Melia', desc: 'Ăn sáng muộn, tận hưởng hồ bơi và dịch vụ 5 sao.' },
+                    { time: '11:00', title: 'Tòa Thánh Tây Ninh', desc: 'Ghé thăm Tòa Thánh trước khi đi ăn trưa.' },
+                    { time: '13:30', title: 'Đỉnh Núi Bà Đen', desc: 'Lên đỉnh buổi chiều, không khí dịu và ít khách hơn buổi sáng.' },
+                    { time: '17:00', title: 'Mua quà & Trở về', desc: 'Ghé lò bánh tráng, mua muối tôm rồi về lại TP.HCM.' }
+                ],
+                tip: "Phương án **NGHỈ DƯỠNG**. Phù hợp nếu bạn muốn dành nhiều thời gian nhất để hưởng thụ khách sạn Melia vào sáng ngày về."
+            },
+            3: {
+                day1: [
+                    { time: '06:30', title: 'Khởi hành sớm', desc: 'Đi sớm để tránh nắng đỉnh núi. Ăn sáng nhanh trên đường di chuyển.' },
+                    { time: '09:00', title: 'Núi Bà Đen (Sáng)', desc: 'Lên đỉnh sớm, không khí trong lành và nắng chưa gắt. Tham quan Tượng Phật Bà.' },
+                    { time: '12:00', title: 'Ăn trưa chân núi', desc: 'Thưởng thức các món đặc sản khu vực chân núi.' },
+                    { time: '14:00', title: 'Tòa Thánh Tây Ninh', desc: 'Tham quan buổi chiều vắng khách hơn, thoải mái chụp ảnh kiến trúc.' },
+                    { time: '16:00', title: 'Check-in Melia', desc: 'Về khách sạn tắm rửa, nghỉ ngơi sau buổi sáng vận động.' },
+                    { time: '19:00', title: 'Tiệc Bò Tơ', desc: 'Bữa tối thịnh soạn với đặc sản bò tơ trứ danh.' }
+                ],
+                day2: [
+                    { time: '07:30', title: 'Ăn sáng Melia', desc: 'Buffet sáng tiêu chuẩn 5 sao trước khi đi rừng.' },
+                    { time: '09:30', title: 'Lò Gò Xa Mát', desc: 'Dành buổi sáng cho thiên nhiên, đi thuyền sông Vàm Cỏ.' },
+                    { time: '12:00', title: 'Ăn trưa & Nghỉ ngơi', desc: 'Dùng bữa trưa sinh thái rồi thong thả di chuyển về lại thành phố.' },
+                    { time: '15:00', title: 'Mua sắm & Trở về', desc: 'Dừng chân mua bánh tráng, muối tôm. Về tới HCMC tầm 18:00 cực kỳ thư thả.' }
+                ],
+                tip: "Phương án **THƯ THẢ NGÀY VỀ NHẤT**. Vì đã đi Núi Bà và Tòa Thánh ngày đầu, ngày 2 bạn chỉ cần đi rừng rồi về thẳng, không lo kẹt xe muộn."
+            }
+        };
+
+        function renderTimeline(planId) {
+            const d1 = document.getElementById('day1-content');
+            const d2 = document.getElementById('day2-content');
+            const tip = document.getElementById('relaxed-tip');
+            
+            d1.innerHTML = plans[planId].day1.map(item => `
+                <div class="relative">
+                    <div class="absolute -left-[2.15rem] top-1 w-3 h-3 rounded-full bg-emerald-600 border-2 border-white shadow-sm"></div>
+                    <p class="text-xs font-bold text-emerald-600">${item.time}</p>
+                    <h4 class="font-bold text-slate-800">${item.title}</h4>
+                    <p class="text-sm text-slate-500 mt-1">${item.desc}</p>
+                </div>
+            `).join('');
+
+            d2.innerHTML = plans[planId].day2.map(item => `
+                <div class="relative">
+                    <div class="absolute -left-[2.15rem] top-1 w-3 h-3 rounded-full bg-amber-500 border-2 border-white shadow-sm"></div>
+                    <p class="text-xs font-bold text-amber-500">${item.time}</p>
+                    <h4 class="font-bold text-slate-800">${item.title}</h4>
+                    <p class="text-sm text-slate-500 mt-1">${item.desc}</p>
+                </div>
+            `).join('');
+
+            tip.innerHTML = plans[planId].tip;
+        }
+
+        function updatePlan(id) {
+            // Update buttons
+            ['btn-p1', 'btn-p2', 'btn-p3'].forEach(btnId => {
+                document.getElementById(btnId).className = 'btn-option flex-1 py-3 px-4 rounded-xl font-bold text-sm sm:text-base text-slate-500 hover:bg-gray-50';
+            });
+            document.getElementById(`btn-p${id}`).className = 'btn-option flex-1 py-3 px-4 rounded-xl font-bold text-sm sm:text-base option-active';
+            
+            // Animation
+            document.getElementById('day1-content').classList.remove('fade-in');
+            document.getElementById('day2-content').classList.remove('fade-in');
+            void document.getElementById('day1-content').offsetWidth;
+            document.getElementById('day1-content').classList.add('fade-in');
+            document.getElementById('day2-content').classList.add('fade-in');
+
+            renderTimeline(id);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderTimeline(1);
+            const ctx = document.getElementById('budgetChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Melia 5*', 'Ăn uống', 'Núi Bà Đen', 'Lò Gò', 'Khác'],
+                    datasets: [{
+                        data: [1500000, 1000000, 1200000, 700000, 1100000],
+                        backgroundColor: ['#10b981', '#f59e0b', '#3b82f6', '#ec4899', '#94a3b8'],
+                        borderWidth: 4,
+                        borderColor: '#fdfbf7'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11, family: 'Plus Jakarta Sans' } } },
+                        tooltip: { 
+                            callbacks: {
+                                label: (c) => ` ${c.label}: ${new Intl.NumberFormat('vi-VN').format(c.raw)} đ`
+                            }
+                        }
+                    },
+                    cutout: '70%'
+                }
+            });
+        });
+    </script>
+</body>
+</html>
